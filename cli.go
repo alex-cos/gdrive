@@ -56,9 +56,11 @@ func parseCLI() error {
 	cliapp.Commands = []*cli.Command{
 		cmdAuth(cliapp.Flags),
 		cmdRefresh(cliapp.Flags),
+		cmdRevoke(cliapp.Flags),
 		cmdList(cliapp.Flags),
 		cmdPut(cliapp.Flags),
 		cmdGet(cliapp.Flags),
+		cmdDelete(cliapp.Flags),
 		cmdRename(cliapp.Flags),
 		cmdInfo(cliapp.Flags),
 	}
@@ -95,6 +97,26 @@ func cmdRefresh(flags []cli.Flag) *cli.Command {
 				return err
 			}
 			_, err = refreshToken(getConfig(c), tok)
+			if err != nil {
+				return err
+			}
+			return err
+		},
+		Flags: flags,
+	}
+}
+
+func cmdRevoke(flags []cli.Flag) *cli.Command {
+	return &cli.Command{
+		Name:      "revoke",
+		Usage:     "Revoke authorization token",
+		UsageText: "gdrive revoke",
+		Action: func(c *cli.Context) error {
+			tok, err := loadToken()
+			if err != nil {
+				return err
+			}
+			err = revokeToken(getConfig(c), tok)
 			if err != nil {
 				return err
 			}
@@ -154,6 +176,22 @@ func cmdGet(flags []cli.Flag) *cli.Command {
 				cli.ShowCommandHelpAndExit(c, c.Command.Name, 1)
 			}
 			return getFile(getConfig(c), c.Args().Get(0), c.Args().Get(1))
+		},
+		Flags: flags,
+	}
+}
+
+func cmdDelete(flags []cli.Flag) *cli.Command {
+	return &cli.Command{
+		Name:      "delete",
+		Usage:     "Delete the file with given ID",
+		UsageText: "gdrive delete <ID>",
+		Action: func(c *cli.Context) error {
+			if c.Args().Len() == 0 {
+				fmt.Fprintln(os.Stderr, "ID must be defined")
+				cli.ShowCommandHelpAndExit(c, c.Command.Name, 1)
+			}
+			return deleteFile(getConfig(c), c.Args().Get(0))
 		},
 		Flags: flags,
 	}

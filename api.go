@@ -1,110 +1,99 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"mime"
 	"net/http"
 	"net/url"
+	"strings"
 
+	"github.com/alex-cos/restc"
 	"golang.org/x/oauth2"
 )
 
 type GDriveAPIImpl struct {
-	client *http.Client
+	client *restc.Client
 	config *oauth2.Config
 }
 
-// New creates a new exchangerates API client.
 func New(config *oauth2.Config) GDriveAPI {
 	return NewWithClient(config, http.DefaultClient)
 }
 
 func NewWithClient(config *oauth2.Config, httpClient *http.Client) GDriveAPI {
+	client := restc.NewWithClient("", httpClient)
+
 	return &GDriveAPIImpl{
-		client: httpClient,
+		client: client,
 		config: config,
 	}
 }
 
 func (thiz *GDriveAPIImpl) query(
+	ctx context.Context,
 	method,
 	reqURL string,
 	values url.Values,
-	body []byte,
-	typ interface{},
-) (interface{}, error) {
-	headers := map[string]string{}
-	resp, err := thiz.doRequest(method, reqURL, values, headers, body, typ)
+	typ any,
+) (any, error) {
+	resp, err := thiz.queryWithBody(ctx, method, reqURL, values, map[string]string{}, nil, typ)
 	return resp, err
 }
 
-func (thiz *GDriveAPIImpl) doRequest(method, reqURL string, values url.Values,
-	headers map[string]string, body []byte, typ interface{}) (interface{}, error) {
-	var (
-		reader io.Reader
-	)
-	if body != nil {
-		reader = bytes.NewReader(body)
-	}
-	ctx := context.Background()
-	req, err := http.NewRequestWithContext(ctx, method, reqURL, reader)
-	if err != nil {
-		return nil, fmt.Errorf("could not execute request #1: %w", err)
-	}
+func (thiz *GDriveAPIImpl) queryWithBody(
+	ctx context.Context,
+	method string,
+	reqURL string,
+	values url.Values,
+	headers map[string]string,
+	body []byte,
+	typ any,
+) (any, error) {
+	req := restc.NewRequest(method, reqURL).SetBody(body)
 	if values != nil {
-		req.URL.RawQuery = values.Encode()
+		req.SetQueryParamsFromValues(values)
 	}
-
 	for key, value := range headers {
-		req.Header.Add(key, value)
+		req.SetHeader(key, value)
 	}
 
 	// Execute request
-	resp, err := thiz.client.Do(req)
+	resp, err := thiz.client.ExecuteWithContext(ctx, req)
 	if err != nil {
-		return nil, fmt.Errorf("could not execute request #2: %w", err)
+		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
-	defer resp.Body.Close()
-
-	// Read request
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("could not execute request #3: %w", err)
-	}
-
-	// Check mime type of response
-	mimeType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil {
-		return nil, fmt.Errorf("could not execute request #4: %w", err)
-	}
-	if mimeType == "application/json" {
-		// Parse request
-		var jsonResp interface{}
-		err = json.Unmarshal(respBody, &jsonResp)
-		if err != nil {
-			return nil, fmt.Errorf("could not execute request #5: %w", err)
-		}
-		// Check for API error
-		errStruct, ok := jsonResp.(map[string]interface{})
-		if ok {
+	if resp.IsError() {
+		if len(resp.Bytes()) > 0 {
+			var errStruct map[string]any
+			err = json.Unmarshal(resp.Bytes(), &errStruct)
+			if err != nil {
+				return nil, fmt.Errorf("failed to decode JSON from error: %w", err)
+			}
 			msg, ok := errStruct["error"]
 			if ok {
-				return nil, fmt.Errorf("could not execute request #6: %s", msg)
+				return nil, fmt.Errorf("remote host returned an error: %s", msg)
 			}
 		}
+		return nil, fmt.Errorf("return an error response: %w", err)
+	}
+
+	if strings.Contains(resp.ContentType(), restc.TypeApplicationJSON) {
 		if typ != nil {
 			jsonData := typ
-			err = json.Unmarshal(respBody, &jsonData)
+			err = json.Unmarshal(resp.Bytes(), &jsonData)
 			if err != nil {
-				return nil, fmt.Errorf("could not execute request #7: %w", err)
+				return nil, fmt.Errorf("failed to decode JSON from structured data: %w", err)
 			}
 			return jsonData, nil
+		} else {
+			var jsonResp any
+			err = json.Unmarshal(resp.Bytes(), &jsonResp)
+			if err != nil {
+				return nil, fmt.Errorf("failed to decode JSON from raw data: %w", err)
+			}
+			return jsonResp, nil
 		}
-		return jsonResp, nil
 	}
-	return respBody, nil
+	return resp.Bytes(), nil
 }

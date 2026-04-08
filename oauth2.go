@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"time"
@@ -37,20 +38,27 @@ type RefreshResponse struct {
 }
 
 func (thiz *GDriveAPIImpl) RequestAuthorization() (*AuthorizationResponse, error) {
-	url1 := thiz.config.AuthCodeURL("", oauth2.AccessTypeOffline)
-
+	values := url.Values{
+		"client_id":     {thiz.config.ClientID},
+		"response_type": {"code"},
+		"access_type":   {"offline"},
+		"scope":         {"https://www.googleapis.com/auth/drive.file"},
+	}
 	headers := map[string]string{
 		"Content-Type": "application/x-www-form-urlencoded",
 	}
-
-	jsonResp, err := thiz.doRequest("POST", url1, nil, headers, nil, &AuthorizationResponse{})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	jsonResp, err := thiz.queryWithBody(ctx, "POST", Endpoint.AuthURL,
+		nil, headers, []byte(values.Encode()), &AuthorizationResponse{},
+	)
 	if err != nil {
 		return nil, err
 	}
-	return jsonResp.(*AuthorizationResponse), err //nolint: forcetypeassert
+	return jsonResp.(*AuthorizationResponse), err
 }
 
-func (thiz *GDriveAPIImpl) PoolToken(code string) (*oauth2.Token, error) {
+func (thiz *GDriveAPIImpl) PoolTokenWithContext(ctx context.Context, code string) (*oauth2.Token, error) {
 	var tok *oauth2.Token
 
 	values := url.Values{
@@ -62,8 +70,10 @@ func (thiz *GDriveAPIImpl) PoolToken(code string) (*oauth2.Token, error) {
 	headers := map[string]string{
 		"Content-Type": "application/x-www-form-urlencoded",
 	}
-
-	jsonResp, err := thiz.doRequest("POST", thiz.config.Endpoint.TokenURL, values, headers, nil, &PoolingResponse{})
+	jsonResp, err := thiz.queryWithBody(
+		ctx, "POST", thiz.config.Endpoint.TokenURL,
+		nil, headers, []byte(values.Encode()), &PoolingResponse{},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -91,11 +101,15 @@ func (thiz *GDriveAPIImpl) RefreshToken(token *oauth2.Token) (*oauth2.Token, err
 		"refresh_token": {token.RefreshToken},
 		"grant_type":    {"refresh_token"},
 	}
-
 	headers := map[string]string{
 		"Content-Type": "application/x-www-form-urlencoded",
 	}
-	jsonResp, err := thiz.doRequest("POST", thiz.config.Endpoint.TokenURL, values, headers, nil, &RefreshResponse{})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	jsonResp, err := thiz.queryWithBody(
+		ctx, "POST", thiz.config.Endpoint.TokenURL,
+		nil, headers, []byte(values.Encode()), &RefreshResponse{},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -122,6 +136,10 @@ func (thiz *GDriveAPIImpl) RevokeToken(token *oauth2.Token) error {
 	values := url.Values{
 		"token": {token.AccessToken},
 	}
-	_, err := thiz.doRequest("POST", "https://oauth2.googleapis.com/revoke", values, headers, nil, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := thiz.queryWithBody(ctx, "POST", "https://oauth2.googleapis.com/revoke",
+		nil, headers, []byte(values.Encode()), nil,
+	)
 	return err
 }

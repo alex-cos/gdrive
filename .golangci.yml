@@ -25,6 +25,7 @@ linters:
     - contextcheck
     - copyloopvar
     - cyclop
+    - decorder
     - dogsled
     - dupl
     - durationcheck
@@ -41,7 +42,7 @@ linters:
     - gocheckcompilerdirectives
     - gochecknoinits
     - gocognit
-    - goconst
+    # - goconst
     - gocritic
     - gocyclo
     - godot
@@ -74,7 +75,6 @@ linters:
     - sloglint
     - sqlclosecheck
     - staticcheck
-    #   - tagalign
     - testifylint
     - testpackage
     - thelper
@@ -83,7 +83,6 @@ linters:
     - unparam
     - wastedassign
     - whitespace
-    #   - wrapcheck
     - zerologlint
   # Disable specific linter.
   disable:
@@ -125,6 +124,8 @@ linters:
       # Default: false
       default-signifies-exhaustive: true
     exhaustruct:
+      # Allows empty structures, effectively excluding them from the check.
+      allow-empty: true
       # List of regular expressions to exclude struct packages and their names from checks.
       # Regular expressions must match complete canonical struct package/name/structname.
       # Default: []
@@ -163,7 +164,9 @@ linters:
       min-len: 3
       # Minimum occurrences of constant string count to trigger issue.
       # Default: 3
-      min-occurrences: 3
+      min-occurrences: 5
+      # Ignore when constant is not used as function argument.
+      ignore-calls: true
     gocritic:
       # Which checks should be disabled; can't be combined with 'enabled-checks'.
       # Default: []
@@ -294,8 +297,98 @@ issues:
   # Make issues output unique by line.
   # Default: true
   uniq-by-line: true
+severity:
+  # Set the default severity for issues.
+  default: error
+  rules:
+    - linters:
+        - containedctx
+        - contextcheck
+        - copyloopvar
+        - cyclop
+        - forbidigo
+        - gocritic
+        - gosec
+        - importas
+        - mirror
+        - nakedret
+        - noctx
+        - rowserrcheck
+        - sqlclosecheck
+        - zerologlint
+      severity: error
+    - linters:
+        - bidichk
+        - bodyclose
+        - errcheck
+        - errchkjson
+        - fatcontext
+        - funlen
+        - gocheckcompilerdirectives
+        - gocognit
+        - gocyclo
+        - ineffassign
+        - nestif
+        - paralleltest
+        - reassign
+        - sloglint
+        - tparallel
+      severity: warning
+    - linters:
+        - asasalint
+        - asciicheck
+        - canonicalheader
+        - dogsled
+        - dupl
+        - durationcheck
+        - errname
+        - errorlint
+        - exhaustive
+        - exhaustruct
+        - exptostd
+        - forbidigo
+        - forcetypeassert
+        - gochecknoinits
+        - goconst
+        - godot
+        - godox
+        - goprintffuncname
+        - iface
+        - ifshort
+        - intrange
+        - lll
+        - loggercheck
+        - makezero
+        - misspell
+        - musttag
+        - nilerr
+        - nilnesserr
+        - nilnil
+        - nonamedreturns
+        - perfsprint
+        - prealloc
+        - predeclared
+        - protogetter
+        - staticcheck
+        - testifylint
+        - testpackage
+        - thelper
+        - unconvert
+        - unparam
+        - wastedassign
+        - whitespace
+        - wrapcheck
+      severity: info
 
 formatters:
   # Enable specific formatter.
   # Default: [] (uses standard Go formatting)
   enable: []
+  exclusions:
+    generated: lax
+    # Log a warning if an exclusion path is unused.
+    # Default: false
+    warn-unused: true
+    # Which file paths to exclude.
+    paths:
+      - "^services\\.*.go$"

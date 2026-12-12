@@ -52,6 +52,42 @@ build: $(VENDOR)
 	echo "Building ..."; \
 	$(GO) build -ldflags '$(LDFLAGS)' -o "$(TARGET_DIR)/$(MAINMODULE)$(BINARY_EXT)" ".";
 
+.PHONY: build-centos
+build-centos:
+	rm -rf $(TARGET_DIR)/centos 2>/dev/null
+	docker build \
+    --network host \
+    --tag "gdrive-build-centos" \
+    --build-arg="BUILD_VERSION=$(BUILD_VERSION)" \
+    --file "docker/centos/Dockerfile" .
+	docker create --name="container-gdrive-build-centos" "gdrive-build-centos" bash
+	docker cp "container-gdrive-build-centos:/work/runtime/bin/." "$(TARGET_DIR)/centos"
+	docker rm -f container-gdrive-build-centos
+
+.PHONY: build-ubuntu
+build-ubuntu:
+	rm -rf $(TARGET_DIR)/ubuntu 2>/dev/null
+	docker build \
+    --network host \
+    --tag "gdrive-build-ubuntu" \
+    --build-arg="BUILD_VERSION=$(BUILD_VERSION)" \
+    --file "docker/ubuntu/Dockerfile" .
+	docker create --name="container-gdrive-build-ubuntu" "gdrive-build-ubuntu" bash
+	docker cp "container-gdrive-build-ubuntu:/work/runtime/bin/." "$(TARGET_DIR)/ubuntu"
+	docker rm -f container-gdrive-build-ubuntu
+
+.PHONY: build-alpine
+build-alpine:
+	rm -rf $(TARGET_DIR)/alpine 2>/dev/null
+	docker build \
+    --network host \
+    --tag "gdrive-build-alpine" \
+    --build-arg="BUILD_VERSION=$(BUILD_VERSION)" \
+    --file "docker/alpine/Dockerfile" .
+	docker create --name="container-gdrive-build-alpine" "gdrive-build-alpine" bash
+	docker cp "container-gdrive-build-alpine:/work/runtime/bin/." "$(TARGET_DIR)/alpine"
+	docker rm -f container-gdrive-build-alpine
+
 .PHONY: lint
 lint: $(VENDOR)
 	mkdir -p ./tmp 2>/dev/null

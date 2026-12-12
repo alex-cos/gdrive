@@ -1,0 +1,10 @@
+# Cached OAuth tokens must never reach an image
+**/temp
+**/token.json
+
+# Not needed to build, or rebuilt inside the container
+.git
+bin
+tmp
+vendor
+project.code-workspace

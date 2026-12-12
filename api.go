@@ -67,7 +67,7 @@ func (thiz *GDriveAPIImpl) queryWithBody(
 		return fmt.Errorf("failed to execute request: %w", err)
 	}
 	if resp.IsError() {
-		return responseError(resp.Status(), resp.Bytes())
+		return responseError(resp.StatusCode(), resp.Status(), resp.Bytes())
 	}
 
 	if out == nil {

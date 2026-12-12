@@ -119,25 +119,42 @@ func (thiz *GDriveAPIImpl) do(req *http.Request) (*http.Response, error) {
 		if err != nil {
 			return nil, fmt.Errorf("remote host returned an error: %s: %w", resp.Status, err)
 		}
-		return nil, responseError(resp.Status, body)
+		return nil, responseError(resp.StatusCode, resp.Status, body)
 	}
 	return resp, nil
 }
 
+// APIError is an error response of the remote host.
+type APIError struct {
+	StatusCode int
+	Status     string
+	Code       string // OAuth 2.0 error code, empty for Drive errors.
+	Message    string
+}
+
+func (e *APIError) Error() string {
+	if e.Message == "" {
+		return "remote host returned an error: " + e.Status
+	}
+	return fmt.Sprintf("remote host returned an error: %s: %s", e.Status, e.Message)
+}
+
 // responseError describes an error response. Google returns either
 // {"error": "code"} or {"error": {"message": "text"}}.
-func responseError(status string, body []byte) error {
+func responseError(statusCode int, status string, body []byte) error {
+	apiErr := &APIError{StatusCode: statusCode, Status: status, Code: "", Message: ""}
 	var payload struct {
 		Error any `json:"error"`
 	}
 	if err := json.Unmarshal(body, &payload); err == nil {
-		detail := payload.Error
-		if object, ok := detail.(map[string]any); ok {
-			detail = object["message"]
-		}
-		if message, ok := detail.(string); ok {
-			return fmt.Errorf("remote host returned an error: %s: %s", status, message)
+		switch detail := payload.Error.(type) {
+		case string:
+			apiErr.Code, apiErr.Message = detail, detail
+		case map[string]any:
+			if message, ok := detail["message"].(string); ok {
+				apiErr.Message = message
+			}
 		}
 	}
-	return fmt.Errorf("remote host returned an error: %s", status)
+	return apiErr
 }

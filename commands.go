@@ -85,8 +85,6 @@ func writeToken(filename string, token *oauth2.Token) error {
 }
 
 func authProcess(conf *oauth2.Config) error {
-	var token *oauth2.Token
-
 	api := New(conf)
 	auth, err := api.RequestAuthorization()
 	if err != nil {
@@ -103,24 +101,12 @@ func authProcess(conf *oauth2.Config) error {
 	fmt.Fprintf(os.Stdout, "Expires In = %d seconds\n", expiresIn)
 	fmt.Fprintf(os.Stdout, "The processus is waiting for this validation ")
 
-	// Create context with timeout based on expiration time from auth response
-
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(expiresIn)*time.Second)
 	defer cancel()
-	for {
-		// Use a shorter context for individual polling requests to avoid blocking too long on failed requests
-		poolCtx, poolCancel := context.WithTimeout(ctx, 10*time.Second)
-		token, err = api.PoolTokenWithContext(poolCtx, auth.DeviceCode)
-		poolCancel()
-		if err == nil {
-			break
-		}
-		// Check if it's a context deadline exceeded error (timeout)
-		if ctx.Err() == context.DeadlineExceeded {
-			return errors.New("authorization timeout: device code expired")
-		}
-		fmt.Fprintf(os.Stdout, ".")
-		time.Sleep(time.Second * 10)
+	token, err := pollToken(ctx, api, auth.DeviceCode, time.Duration(auth.Interval)*time.Second, time.After)
+	fmt.Fprintln(os.Stdout)
+	if err != nil {
+		return err
 	}
 	fmt.Fprintf(os.Stdout, "Authorization was successful, saving received token.\n")
 

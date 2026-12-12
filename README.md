@@ -56,7 +56,7 @@ After running the auth command, you'll receive a URL and code. Visit the URL, si
 #### List Files
 
 ```bash
-# List all files
+# List all files, except those in the trash
 gdrive list
 
 # List files with filter

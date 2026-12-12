@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/alexeyco/simpletable"
@@ -153,6 +154,17 @@ func verifyToken(token *oauth2.Token) bool {
 	return token.Valid()
 }
 
+// listQuery builds the Drive search query. Trashed files are left out,
+// and filter, when given, has to be part of the file name.
+func listQuery(filter string) string {
+	query := "trashed = false"
+	if filter != "" {
+		escaped := strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(filter)
+		query += " and name contains '" + escaped + "'"
+	}
+	return query
+}
+
 func listFiles(conf *oauth2.Config, filter string) error {
 	tok, err := loadToken()
 	if err != nil {
@@ -179,11 +191,7 @@ func listFiles(conf *oauth2.Config, filter string) error {
 			{Align: simpletable.AlignCenter, Text: "FILENAME"},
 		},
 	}
-	f := ""
-	if filter != "" {
-		f = fmt.Sprintf("name contains '%s'", filter)
-	}
-	resp, err := api.List(f)
+	resp, err := api.List(listQuery(filter))
 	if err != nil {
 		return err
 	}

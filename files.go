@@ -13,20 +13,38 @@ const (
 	uploadPath = "https://www.googleapis.com/upload/drive/v3/"
 )
 
+// List returns every file matching the query f, following all the result pages.
 func (thiz *GDriveAPIImpl) List(f string) (*ResourceList, error) {
-	reqURL := fmt.Sprintf("%s%s", basePath, "files")
 	params := url.Values{"fields": {"*"}}
 	if len(f) > 0 {
-		params.Add("q", f)
+		params.Set("q", f)
 	}
+	all := &ResourceList{}
+	for {
+		page, err := thiz.listPage(params)
+		if err != nil {
+			return nil, err
+		}
+		all.Kind = page.Kind
+		all.IncompleteSearch = all.IncompleteSearch || page.IncompleteSearch
+		all.Files = append(all.Files, page.Files...)
+		if page.NextPageToken == "" {
+			return all, nil
+		}
+		params.Set("pageToken", page.NextPageToken)
+	}
+}
+
+func (thiz *GDriveAPIImpl) listPage(params url.Values) (*ResourceList, error) {
+	reqURL := fmt.Sprintf("%s%s", basePath, "files")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	list := &ResourceList{}
-	if err := thiz.query(ctx, "GET", reqURL, params, list); err != nil {
+	page := &ResourceList{}
+	if err := thiz.query(ctx, "GET", reqURL, params, page); err != nil {
 		return nil, err
 	}
 
-	return list, nil
+	return page, nil
 }
 
 func (thiz *GDriveAPIImpl) Delete(id string) error {

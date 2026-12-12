@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"mime"
 	"net/http"
 	"os"
@@ -17,19 +18,42 @@ import (
 	"golang.org/x/oauth2"
 )
 
-const tokenFile = "token.json"
+const (
+	tokenFile       = "token.json"
+	responseTimeout = 60 * time.Second
+)
 
+// getHTTPClient has no global timeout, which would also cap the transfer of large files.
+// It only limits the time the server takes to answer once a request has been sent.
 func getHTTPClient() *http.Client {
-	return &http.Client{
-		Timeout:       15 * time.Second,
-		Transport:     nil,
-		CheckRedirect: nil,
-		Jar:           nil,
+	client := &http.Client{}
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport := base.Clone()
+		transport.ResponseHeaderTimeout = responseTimeout
+		client.Transport = transport
 	}
+	return client
+}
+
+// tokenPath returns the location of the cached token. It depends on where the
+// executable is, not on the directory or the name it has been started with.
+func tokenPath() (string, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("unable to locate the oauth token: %w", err)
+	}
+	return tokenPathFor(executable), nil
+}
+
+func tokenPathFor(executable string) string {
+	return filepath.Join(filepath.Dir(executable), "..", "temp", tokenFile)
 }
 
 func loadToken() (*oauth2.Token, error) {
-	filename, _ := filepath.Abs(filepath.Join(currentdir, "..", "temp", tokenFile))
+	filename, err := tokenPath()
+	if err != nil {
+		return nil, err
+	}
 	file, err := os.Open(filename)
 	if err != nil {
 		return nil, fmt.Errorf("unable to load oauth token: %w", err)
@@ -41,7 +65,17 @@ func loadToken() (*oauth2.Token, error) {
 }
 
 func saveToken(token *oauth2.Token) error {
-	filename, _ := filepath.Abs(filepath.Join(currentdir, "..", "temp", tokenFile))
+	filename, err := tokenPath()
+	if err != nil {
+		return err
+	}
+	return writeToken(filename, token)
+}
+
+func writeToken(filename string, token *oauth2.Token) error {
+	if err := os.MkdirAll(filepath.Dir(filename), 0o700); err != nil {
+		return fmt.Errorf("unable to cache oauth token: %w", err)
+	}
 	file, err := os.OpenFile(filename, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0600)
 	if err != nil {
 		return fmt.Errorf("unable to cache oauth token: %w", err)
@@ -107,12 +141,22 @@ func refreshToken(conf *oauth2.Config, tok *oauth2.Token) (*oauth2.Token, error)
 }
 
 func revokeToken(conf *oauth2.Config, tok *oauth2.Token) error {
-	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, getHTTPClient())
-	client := conf.Client(ctx, tok)
-	api := NewWithClient(conf, client)
-	err := api.RevokeToken(tok)
+	filename, err := tokenPath()
 	if err != nil {
 		return err
+	}
+	// The revocation endpoint needs no authorization header. Going through an oauth2
+	// client would first try to refresh an expired token.
+	return revokeAndForget(New(conf), tok, filename)
+}
+
+// revokeAndForget revokes the token, then removes its local copy.
+func revokeAndForget(api GDriveAPI, tok *oauth2.Token, filename string) error {
+	if err := api.RevokeToken(tok); err != nil {
+		return err
+	}
+	if err := os.Remove(filename); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("token revoked, but its local copy could not be removed: %w", err)
 	}
 	fmt.Fprintf(os.Stdout, "Token has been successfully revoked\n")
 
@@ -281,15 +325,19 @@ func renameFile(conf *oauth2.Config, id, name string) error {
 }
 
 func putFile(conf *oauth2.Config, filename, id string) error {
-	if _, err := os.Stat(filename); err != nil {
-		return err
-	}
-	ext := filepath.Ext(filename)
-	mimeType := mime.TypeByExtension(ext)
-	data, err := os.ReadFile(filename)
+	content, err := os.Open(filename)
 	if err != nil {
 		return err
 	}
+	defer content.Close()
+	info, err := content.Stat()
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return fmt.Errorf("%s is a directory", filename)
+	}
+	mimeType := mime.TypeByExtension(filepath.Ext(filename))
 	tok, err := loadToken()
 	if err != nil {
 		return err
@@ -304,7 +352,7 @@ func putFile(conf *oauth2.Config, filename, id string) error {
 	client := conf.Client(ctx, tok)
 	api := NewWithClient(conf, client)
 
-	resp, err := api.Upload(data, id, mimeType)
+	resp, err := api.Upload(content, info.Size(), id, mimeType)
 	if err != nil {
 		return err
 	}
@@ -330,12 +378,30 @@ func getFile(conf *oauth2.Config, id, filename string) error {
 	client := conf.Client(ctx, tok)
 	api := NewWithClient(conf, client)
 
-	resp, err := api.Download(id)
+	return downloadTo(api, id, filename)
+}
+
+// downloadTo saves the file with the given ID as filename. The data goes to a
+// temporary file first, so that a failed transfer leaves an existing file untouched.
+func downloadTo(api GDriveAPI, id, filename string) error {
+	part, err := os.CreateTemp(filepath.Dir(filename), ".gdrive-*.part")
 	if err != nil {
+		return fmt.Errorf("unable to create %s: %w", filename, err)
+	}
+	defer os.Remove(part.Name()) // Nothing left to remove once renamed.
+
+	if err := errors.Join(api.Download(id, part), part.Close()); err != nil {
 		return err
 	}
 
-	return os.WriteFile(filename, resp, 0644)
+	mode := fs.FileMode(0o644)
+	if info, err := os.Stat(filename); err == nil {
+		mode = info.Mode().Perm()
+	}
+	if err := os.Chmod(part.Name(), mode); err != nil {
+		return err
+	}
+	return os.Rename(part.Name(), filename)
 }
 
 func deleteFile(conf *oauth2.Config, id string) error {

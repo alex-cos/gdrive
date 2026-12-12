@@ -28,39 +28,6 @@ func (thiz *GDriveAPIImpl) List(f string) (*ResourceList, error) {
 	return resp.(*ResourceList), nil
 }
 
-func (thiz *GDriveAPIImpl) Upload(body []byte, id, mimeType string) (*Resource, error) {
-	method := "POST"
-	reqURL := fmt.Sprintf("%s%s", uploadPath, "files")
-	params := url.Values{"uploadType": {"media"}}
-	headers := map[string]string{}
-	if mimeType != "" {
-		headers["Content-Type"] = mimeType
-	}
-	if len(id) > 0 {
-		method = "PATCH"
-		reqURL = fmt.Sprintf("%s%s/%s", uploadPath, "files", id)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	resp, err := thiz.queryWithBody(ctx, method, reqURL, params, headers, body, &Resource{})
-	if err != nil {
-		return nil, err
-	}
-	return resp.(*Resource), nil
-}
-
-func (thiz *GDriveAPIImpl) Download(id string) ([]byte, error) {
-	reqURL := fmt.Sprintf("%s%s/%s", basePath, "files", id)
-	params := url.Values{"alt": {"media"}}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	resp, err := thiz.query(ctx, "GET", reqURL, params, &Resource{})
-	if err != nil {
-		return nil, err
-	}
-	return resp.([]byte), nil
-}
-
 func (thiz *GDriveAPIImpl) Delete(id string) (any, error) {
 	reqURL := fmt.Sprintf("%s%s/%s", basePath, "files", id)
 	params := url.Values{"uploadType": {"media"}}

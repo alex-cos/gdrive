@@ -5,6 +5,10 @@ bin
 vendor
 tmp
 
+# Cached OAuth tokens, never commit them
+temp/
+token.json
+
 # Editor directories and files
 .idea
 .vscode/*

@@ -43,7 +43,8 @@ Before using any other commands, you need to authenticate with Google Drive:
 gdrive auth --id YOUR_CLIENT_ID --secret YOUR_CLIENT_SECRET
 ```
 
-You can also set environment variables:
+`--id` (`-i`) and `--secret` (`-s`) are accepted before or after the command name.
+You can also set environment variables instead, which the flags override:
 
 - `EA_GDRIVE_CLIENT_ID` for your client ID
 - `EA_GDRIVE_CLIENT_SECRET` for your client secret
@@ -103,9 +104,18 @@ gdrive info FILE_ID
 gdrive refresh
 ```
 
+#### Revoke Token
+
+```bash
+# Revoke the authorization and delete the local token
+gdrive revoke
+```
+
 ### Configuration
 
-The tool stores authentication tokens in `temp/token.json` relative to the executable location.
+The tool stores authentication tokens in `../temp/token.json` relative to the directory of the
+executable (for `bin/gdrive`, that is `temp/token.json` next to `bin`). This file grants access
+to your Drive: keep it out of version control.
 
 ## Environment Variables
 

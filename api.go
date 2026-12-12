@@ -13,8 +13,9 @@ import (
 )
 
 type GDriveAPIImpl struct {
-	client *restc.Client
-	config *oauth2.Config
+	client     *restc.Client
+	httpClient *http.Client
+	config     *oauth2.Config
 }
 
 func New(config *oauth2.Config) GDriveAPI {
@@ -25,8 +26,9 @@ func NewWithClient(config *oauth2.Config, httpClient *http.Client) GDriveAPI {
 	client := restc.NewWithClient("", httpClient)
 
 	return &GDriveAPIImpl{
-		client: client,
-		config: config,
+		client:     client,
+		httpClient: httpClient,
+		config:     config,
 	}
 }
 
@@ -64,18 +66,7 @@ func (thiz *GDriveAPIImpl) queryWithBody(
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
 	if resp.IsError() {
-		if len(resp.Bytes()) > 0 {
-			var errStruct map[string]any
-			err = json.Unmarshal(resp.Bytes(), &errStruct)
-			if err != nil {
-				return nil, fmt.Errorf("failed to decode JSON from error: %w", err)
-			}
-			msg, ok := errStruct["error"]
-			if ok {
-				return nil, fmt.Errorf("remote host returned an error: %s", msg)
-			}
-		}
-		return nil, fmt.Errorf("return an error response: %w", err)
+		return nil, responseError(resp.Status(), resp.Bytes())
 	}
 
 	if strings.Contains(resp.ContentType(), restc.TypeApplicationJSON) {

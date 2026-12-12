@@ -133,8 +133,14 @@ func (thiz *GDriveAPIImpl) RevokeToken(token *oauth2.Token) error {
 	headers := map[string]string{
 		"Content-Type": "application/x-www-form-urlencoded",
 	}
+	// The access token expires within an hour, whereas revoking the refresh token
+	// always works and invalidates both.
+	revoked := token.RefreshToken
+	if revoked == "" {
+		revoked = token.AccessToken
+	}
 	values := url.Values{
-		"token": {token.AccessToken},
+		"token": {revoked},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

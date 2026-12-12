@@ -88,7 +88,7 @@ func (thiz *GDriveAPIImpl) startUpload(size int64, id, mimeType string) (string,
 
 // Download writes the content of the file with the given ID to w.
 func (thiz *GDriveAPIImpl) Download(id string, w io.Writer) error {
-	reqURL := basePath + "files/" + url.PathEscape(id) + "?alt=media"
+	reqURL := fileURL(id) + "?alt=media"
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, reqURL, http.NoBody)
 	if err != nil {
 		return fmt.Errorf("failed to build download request: %w", err)

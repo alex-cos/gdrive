@@ -47,8 +47,13 @@ func (thiz *GDriveAPIImpl) listPage(params url.Values) (*ResourceList, error) {
 	return page, nil
 }
 
+// fileURL returns the URL of the file id, escaped to remain a single path segment.
+func fileURL(id string) string {
+	return basePath + "files/" + url.PathEscape(id)
+}
+
 func (thiz *GDriveAPIImpl) Delete(id string) error {
-	reqURL := fmt.Sprintf("%s%s/%s", basePath, "files", id)
+	reqURL := fileURL(id)
 	params := url.Values{"uploadType": {"media"}}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -57,7 +62,7 @@ func (thiz *GDriveAPIImpl) Delete(id string) error {
 }
 
 func (thiz *GDriveAPIImpl) Get(id string) (*Resource, error) {
-	reqURL := fmt.Sprintf("%s%s/%s", basePath, "files", id)
+	reqURL := fileURL(id)
 	params := url.Values{"fields": {"*"}}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -70,7 +75,7 @@ func (thiz *GDriveAPIImpl) Get(id string) (*Resource, error) {
 }
 
 func (thiz *GDriveAPIImpl) Rename(id, name string) (*Resource, error) {
-	reqURL := fmt.Sprintf("%s%s/%s", basePath, "files", id)
+	reqURL := fileURL(id)
 	params := url.Values{"fields": {"*"}}
 
 	values := struct {

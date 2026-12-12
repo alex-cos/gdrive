@@ -21,25 +21,21 @@ func (thiz *GDriveAPIImpl) List(f string) (*ResourceList, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := thiz.query(ctx, "GET", reqURL, params, &ResourceList{})
-	if err != nil {
+	list := &ResourceList{}
+	if err := thiz.query(ctx, "GET", reqURL, params, list); err != nil {
 		return nil, err
 	}
 
-	return resp.(*ResourceList), nil //nolint: errcheck
+	return list, nil
 }
 
-func (thiz *GDriveAPIImpl) Delete(id string) (any, error) {
+func (thiz *GDriveAPIImpl) Delete(id string) error {
 	reqURL := fmt.Sprintf("%s%s/%s", basePath, "files", id)
 	params := url.Values{"uploadType": {"media"}}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := thiz.query(ctx, "DELETE", reqURL, params, nil)
-	if err != nil {
-		return nil, err
-	}
 
-	return resp, nil
+	return thiz.query(ctx, "DELETE", reqURL, params, nil)
 }
 
 func (thiz *GDriveAPIImpl) Get(id string) (*Resource, error) {
@@ -47,12 +43,12 @@ func (thiz *GDriveAPIImpl) Get(id string) (*Resource, error) {
 	params := url.Values{"fields": {"*"}}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := thiz.query(ctx, "GET", reqURL, params, &Resource{})
-	if err != nil {
+	resource := &Resource{}
+	if err := thiz.query(ctx, "GET", reqURL, params, resource); err != nil {
 		return nil, err
 	}
 
-	return resp.(*Resource), nil //nolint: errcheck
+	return resource, nil
 }
 
 func (thiz *GDriveAPIImpl) Rename(id, name string) (*Resource, error) {
@@ -71,10 +67,10 @@ func (thiz *GDriveAPIImpl) Rename(id, name string) (*Resource, error) {
 	headers := map[string]string{"Content-Type": "application/json"}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := thiz.queryWithBody(ctx, "PATCH", reqURL, params, headers, body, &Resource{})
-	if err != nil {
+	resource := &Resource{}
+	if err := thiz.queryWithBody(ctx, "PATCH", reqURL, params, headers, body, resource); err != nil {
 		return nil, err
 	}
 
-	return resp.(*Resource), nil //nolint: errcheck
+	return resource, nil
 }

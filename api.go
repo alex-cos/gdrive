@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/alex-cos/restc"
 	"golang.org/x/oauth2"
@@ -32,17 +31,19 @@ func NewWithClient(config *oauth2.Config, httpClient *http.Client) GDriveAPI {
 	}
 }
 
+// query sends a request without body. See queryWithBody.
 func (thiz *GDriveAPIImpl) query(
 	ctx context.Context,
 	method,
 	reqURL string,
 	values url.Values,
-	typ any,
-) (any, error) {
-	resp, err := thiz.queryWithBody(ctx, method, reqURL, values, map[string]string{}, nil, typ)
-	return resp, err
+	out any,
+) error {
+	return thiz.queryWithBody(ctx, method, reqURL, values, map[string]string{}, nil, out)
 }
 
+// queryWithBody sends a request and decodes the JSON response into out.
+// A nil out means that the response body is of no interest.
 func (thiz *GDriveAPIImpl) queryWithBody(
 	ctx context.Context,
 	method string,
@@ -50,8 +51,8 @@ func (thiz *GDriveAPIImpl) queryWithBody(
 	values url.Values,
 	headers map[string]string,
 	body []byte,
-	typ any,
-) (any, error) {
+	out any,
+) error {
 	req := restc.NewRequest(method, reqURL).SetBody(body)
 	if values != nil {
 		req.SetQueryParamsFromValues(values)
@@ -63,28 +64,17 @@ func (thiz *GDriveAPIImpl) queryWithBody(
 	// Execute request
 	resp, err := thiz.client.ExecuteWithContext(ctx, req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
+		return fmt.Errorf("failed to execute request: %w", err)
 	}
 	if resp.IsError() {
-		return nil, responseError(resp.Status(), resp.Bytes())
+		return responseError(resp.Status(), resp.Bytes())
 	}
 
-	if strings.Contains(resp.ContentType(), restc.TypeApplicationJSON) {
-		if typ != nil {
-			jsonData := typ
-			err = json.Unmarshal(resp.Bytes(), &jsonData)
-			if err != nil {
-				return nil, fmt.Errorf("failed to decode JSON from structured data: %w", err)
-			}
-			return jsonData, nil
-		} else {
-			var jsonResp any
-			err = json.Unmarshal(resp.Bytes(), &jsonResp)
-			if err != nil {
-				return nil, fmt.Errorf("failed to decode JSON from raw data: %w", err)
-			}
-			return jsonResp, nil
-		}
+	if out == nil {
+		return nil
 	}
-	return resp.Bytes(), nil
+	if err := json.Unmarshal(resp.Bytes(), out); err != nil {
+		return fmt.Errorf("failed to decode JSON from response of type %q: %w", resp.ContentType(), err)
+	}
+	return nil
 }

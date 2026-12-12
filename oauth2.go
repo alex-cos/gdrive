@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"time"
 
@@ -49,19 +48,18 @@ func (thiz *GDriveAPIImpl) RequestAuthorization() (*AuthorizationResponse, error
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	jsonResp, err := thiz.queryWithBody(ctx, "POST", Endpoint.AuthURL,
-		nil, headers, []byte(values.Encode()), &AuthorizationResponse{},
+	auth := &AuthorizationResponse{}
+	err := thiz.queryWithBody(ctx, "POST", Endpoint.AuthURL,
+		nil, headers, []byte(values.Encode()), auth,
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	return jsonResp.(*AuthorizationResponse), err //nolint: errcheck
+	return auth, nil
 }
 
 func (thiz *GDriveAPIImpl) PoolTokenWithContext(ctx context.Context, code string) (*oauth2.Token, error) {
-	var tok *oauth2.Token
-
 	values := url.Values{
 		"client_id":     {thiz.config.ClientID},
 		"client_secret": {thiz.config.ClientSecret},
@@ -71,31 +69,24 @@ func (thiz *GDriveAPIImpl) PoolTokenWithContext(ctx context.Context, code string
 	headers := map[string]string{
 		"Content-Type": "application/x-www-form-urlencoded",
 	}
-	jsonResp, err := thiz.queryWithBody(
+	pooling := &PoolingResponse{}
+	err := thiz.queryWithBody(
 		ctx, "POST", thiz.config.Endpoint.TokenURL,
-		nil, headers, []byte(values.Encode()), &PoolingResponse{},
+		nil, headers, []byte(values.Encode()), pooling,
 	)
 	if err != nil {
 		return nil, err
 	}
-	pooling, ok := jsonResp.(*PoolingResponse)
-	if ok {
-		tok = &oauth2.Token{
-			AccessToken:  pooling.AccessToken,
-			TokenType:    pooling.TokenType,
-			RefreshToken: pooling.RefreshToken,
-			Expiry:       time.Now().Add(time.Duration(pooling.ExpiresIn) * time.Second),
-		}
-	} else {
-		return nil, errors.New("the response is malformed")
-	}
 
-	return tok, nil
+	return &oauth2.Token{
+		AccessToken:  pooling.AccessToken,
+		TokenType:    pooling.TokenType,
+		RefreshToken: pooling.RefreshToken,
+		Expiry:       time.Now().Add(time.Duration(pooling.ExpiresIn) * time.Second),
+	}, nil
 }
 
 func (thiz *GDriveAPIImpl) RefreshToken(token *oauth2.Token) (*oauth2.Token, error) {
-	var tok *oauth2.Token
-
 	values := url.Values{
 		"client_id":     {thiz.config.ClientID},
 		"client_secret": {thiz.config.ClientSecret},
@@ -107,27 +98,21 @@ func (thiz *GDriveAPIImpl) RefreshToken(token *oauth2.Token) (*oauth2.Token, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	jsonResp, err := thiz.queryWithBody(
+	pooling := &RefreshResponse{}
+	err := thiz.queryWithBody(
 		ctx, "POST", thiz.config.Endpoint.TokenURL,
-		nil, headers, []byte(values.Encode()), &RefreshResponse{},
+		nil, headers, []byte(values.Encode()), pooling,
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	pooling, ok := jsonResp.(*RefreshResponse)
-	if ok {
-		tok = &oauth2.Token{
-			AccessToken:  pooling.AccessToken,
-			TokenType:    pooling.TokenType,
-			RefreshToken: token.RefreshToken,
-			Expiry:       time.Now().Add(time.Duration(pooling.ExpiresIn) * time.Second),
-		}
-	} else {
-		return nil, errors.New("the response is malformed")
-	}
-
-	return tok, nil
+	return &oauth2.Token{
+		AccessToken:  pooling.AccessToken,
+		TokenType:    pooling.TokenType,
+		RefreshToken: token.RefreshToken,
+		Expiry:       time.Now().Add(time.Duration(pooling.ExpiresIn) * time.Second),
+	}, nil
 }
 
 func (thiz *GDriveAPIImpl) RevokeToken(token *oauth2.Token) error {
@@ -145,9 +130,8 @@ func (thiz *GDriveAPIImpl) RevokeToken(token *oauth2.Token) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_, err := thiz.queryWithBody(ctx, "POST", "https://oauth2.googleapis.com/revoke",
+
+	return thiz.queryWithBody(ctx, "POST", "https://oauth2.googleapis.com/revoke",
 		nil, headers, []byte(values.Encode()), nil,
 	)
-
-	return err
 }

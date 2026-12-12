@@ -11,7 +11,7 @@ type GDriveAPI interface {
 	List(f string) (*ResourceList, error)
 	Upload(content io.Reader, size int64, id, mimeType string) (*Resource, error)
 	Download(id string, w io.Writer) error
-	Delete(id string) (any, error)
+	Delete(id string) error
 	Get(id string) (*Resource, error)
 	Rename(id string, name string) (*Resource, error)
 

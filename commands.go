@@ -419,7 +419,7 @@ func deleteFile(conf *oauth2.Config, id string) error {
 	client := conf.Client(ctx, tok)
 	api := NewWithClient(conf, client)
 
-	_, err = api.Delete(id)
+	err = api.Delete(id)
 	if err != nil {
 		return err
 	}

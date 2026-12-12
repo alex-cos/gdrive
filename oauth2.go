@@ -10,7 +10,7 @@ import (
 )
 
 // Endpoint is Google's Drive OAuth 2.0 endpoint.
-var Endpoint = oauth2.Endpoint{
+var Endpoint = oauth2.Endpoint{ //nolint: gosec // G101: public URLs, not credentials.
 	AuthURL:   "https://oauth2.googleapis.com/device/code",
 	TokenURL:  "https://oauth2.googleapis.com/token",
 	AuthStyle: oauth2.AuthStyleInParams,
@@ -55,7 +55,8 @@ func (thiz *GDriveAPIImpl) RequestAuthorization() (*AuthorizationResponse, error
 	if err != nil {
 		return nil, err
 	}
-	return jsonResp.(*AuthorizationResponse), err
+
+	return jsonResp.(*AuthorizationResponse), err //nolint: errcheck
 }
 
 func (thiz *GDriveAPIImpl) PoolTokenWithContext(ctx context.Context, code string) (*oauth2.Token, error) {
@@ -147,5 +148,6 @@ func (thiz *GDriveAPIImpl) RevokeToken(token *oauth2.Token) error {
 	_, err := thiz.queryWithBody(ctx, "POST", "https://oauth2.googleapis.com/revoke",
 		nil, headers, []byte(values.Encode()), nil,
 	)
+
 	return err
 }

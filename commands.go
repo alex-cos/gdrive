@@ -81,7 +81,7 @@ func writeToken(filename string, token *oauth2.Token) error {
 		return fmt.Errorf("unable to cache oauth token: %w", err)
 	}
 	defer file.Close()
-	return json.NewEncoder(file).Encode(token)
+	return json.NewEncoder(file).Encode(token) //nolint: gosec // G117: the cache must hold the token.
 }
 
 func authProcess(conf *oauth2.Config) error {

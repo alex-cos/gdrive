@@ -25,7 +25,8 @@ func (thiz *GDriveAPIImpl) List(f string) (*ResourceList, error) {
 	if err != nil {
 		return nil, err
 	}
-	return resp.(*ResourceList), nil
+
+	return resp.(*ResourceList), nil //nolint: errcheck
 }
 
 func (thiz *GDriveAPIImpl) Delete(id string) (any, error) {
@@ -37,6 +38,7 @@ func (thiz *GDriveAPIImpl) Delete(id string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return resp, nil
 }
 
@@ -49,7 +51,8 @@ func (thiz *GDriveAPIImpl) Get(id string) (*Resource, error) {
 	if err != nil {
 		return nil, err
 	}
-	return resp.(*Resource), nil
+
+	return resp.(*Resource), nil //nolint: errcheck
 }
 
 func (thiz *GDriveAPIImpl) Rename(id, name string) (*Resource, error) {
@@ -72,5 +75,6 @@ func (thiz *GDriveAPIImpl) Rename(id, name string) (*Resource, error) {
 	if err != nil {
 		return nil, err
 	}
-	return resp.(*Resource), nil
+
+	return resp.(*Resource), nil //nolint: errcheck
 }
